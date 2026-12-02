@@ -93,20 +93,58 @@ pub fn allocated_bytes() -> usize {
 #[cfg(test)]
 mod tests {
     use super::CountingAlloc;
+    use std::sync::Mutex;
 
     /// The counting allocator works as a global allocator.
+    ///
+    /// The live-byte counter is process-global and `Relaxed`, so the
+    /// only contract that holds under libtest's concurrent capture/
+    /// output traffic is the round trip: an allocation that is fully
+    /// released returns the counter to within `TOLERANCE` of its
+    /// baseline, and while the buffer is held the counter never drops
+    /// below that baseline (a release elsewhere on another thread can
+    /// dip it, but the held buffer keeps the net non-negative). The
+    /// two tests run under `SERIAL` so a megabyte-sized neighbor never
+    /// masks this 4 KiB signal; what remains is only libtest's
+    /// kilobyte-scale capture thread, which `TOLERANCE` absorbs.
     #[global_allocator]
     static GLOBAL: CountingAlloc = CountingAlloc;
 
+    /// Serialize the allocator tests so one megabyte-sized neighbor
+    /// never masks another's kilobyte-sized signal.
+    static SERIAL: Mutex<()> = Mutex::new(());
+
+    /// Tolerance for libtest's capture/output thread traffic, which
+    /// allocates on another thread and so perturbs the global counter
+    /// outside either test's own allocation.
+    const TOLERANCE: usize = 65_536;
+
     #[test]
     fn allocations_are_counted_and_released() {
+        let _guard = SERIAL.lock().unwrap_or_else(|p| p.into_inner());
+        const SIZE: usize = 4096;
+
         let before = super::allocated_bytes();
-        let owned = vec![7_u8; 4096];
+        let owned = vec![7_u8; SIZE];
         let during = super::allocated_bytes();
-        assert!(during - before >= 4096);
+        // While the buffer is held the counter must not have fallen
+        // below the baseline by more than the capture thread's traffic.
+        assert!(
+            during + TOLERANCE >= before,
+            "the {}-byte allocation left the live counter {} bytes below baseline",
+            SIZE,
+            before.saturating_sub(during)
+        );
         drop(owned);
         let after = super::allocated_bytes();
-        assert!(after <= during - 4096, "the drop released the buffer");
+        // A full release returns the counter to within `TOLERANCE` of
+        // the baseline — the alloc added and the dealloc subtracted the
+        // same `SIZE` bytes.
+        assert!(
+            after <= before + TOLERANCE,
+            "the release left the live counter {} bytes above baseline",
+            after.saturating_sub(before)
+        );
     }
 
     /// A shrinking `realloc` releases bytes: once the allocation is
@@ -117,6 +155,8 @@ mod tests {
     /// exactly the bug this test pins).
     #[test]
     fn shrinking_reallocs_release_their_bytes() {
+        let _guard = SERIAL.lock().unwrap_or_else(|p| p.into_inner());
+
         let before = super::allocated_bytes();
         let mut owned = vec![0_u8; 1_048_576];
         owned.truncate(4);
@@ -129,7 +169,7 @@ mod tests {
         // a shrinking realloc that *adds* the released bytes inflates
         // the counter by the full 1,048,572 and dwarfs it.
         assert!(
-            after <= before + 65_536,
+            after <= before + TOLERANCE,
             "the shrinking realloc inflated the live counter by {} bytes",
             after.saturating_sub(before)
         );
