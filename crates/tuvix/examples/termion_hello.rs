@@ -4,14 +4,17 @@
 //!
 //! Run with: cargo run -p tuvix --example `termion_hello`
 
-#![cfg(unix)]
-
+#[cfg(unix)]
 use std::io::Result;
+#[cfg(unix)]
 use std::time::Duration;
 
+#[cfg(unix)]
 use tuvix::prelude::*;
+#[cfg(unix)]
 use tuvix::{TermionEvents, try_init_termion};
 
+#[cfg(unix)]
 fn main() -> Result<()> {
     // One call: panic hook (sequence half), termion raw mode, alternate
     // screen. Dropping the runner restores everything.
@@ -64,6 +67,7 @@ fn main() -> Result<()> {
     Ok(())
 }
 
+#[cfg(unix)]
 /// Waits until an event arrives or the deadline passes.
 fn wait_for(events: &mut EventStream, deadline: Duration) {
     let started = std::time::Instant::now();
@@ -74,3 +78,6 @@ fn wait_for(events: &mut EventStream, deadline: Duration) {
         std::thread::sleep(Duration::from_millis(10));
     }
 }
+
+#[cfg(not(unix))]
+fn main() {}
