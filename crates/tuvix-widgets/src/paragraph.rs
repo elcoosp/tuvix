@@ -340,6 +340,14 @@ impl Paragraph {
         if area.is_empty() {
             return;
         }
+        // A persistent buffer carries the previous frame: any cell this
+        // frame's lines do not rewrite keeps its old content — a shorter
+        // line leaves a stale tail, a blank line leaves a stale row, a
+        // scrolled window leaves stale rows below the last line. Clear
+        // the area first; the lines below are fully specified and
+        // rewrite their cells right after. (In immediate mode the
+        // buffer starts blank, so this is a no-op there.)
+        buffer.clear(area);
         let display: Vec<Line> = match self.wrap {
             None => self.text.lines.clone(),
             Some(wrap) => self
@@ -624,6 +632,46 @@ mod tests {
             let rendered = buffer.to_string();
             let rows: Vec<&str> = rendered.lines().collect();
             assert_eq!(rows, vec!["a         ", "b         ", "c         "]);
+        }
+
+        #[test]
+        fn repaint_with_a_shorter_line_clears_the_stale_tail() {
+            // Regression: on a persistent buffer the same area is
+            // repainted every frame. A shorter line must not leave the
+            // previous line's tail behind (rail header chevron
+            // duplicated, durations with a leftover character).
+            let mut buffer = buffer_10x3();
+            Paragraph::new("0123456789").render(Rect::new(0, 0, 10, 3), &mut buffer);
+            Paragraph::new("abc").render(Rect::new(0, 0, 10, 3), &mut buffer);
+            let rendered = buffer.to_string();
+            let rows: Vec<&str> = rendered.lines().collect();
+            assert_eq!(rows[0], "abc       ");
+        }
+
+        #[test]
+        fn repaint_with_fewer_lines_clears_the_rows_below() {
+            // Regression: rows below the last painted line are not
+            // painted at all — on a persistent buffer they kept whole
+            // stale rows (duplicated trace rows after scrolling).
+            let mut buffer = buffer_10x3();
+            Paragraph::new("a\nb\nc").render(Rect::new(0, 0, 10, 3), &mut buffer);
+            Paragraph::new("a").render(Rect::new(0, 0, 10, 3), &mut buffer);
+            let rendered = buffer.to_string();
+            let rows: Vec<&str> = rendered.lines().collect();
+            assert_eq!(rows, vec!["a         ", "          ", "          "]);
+        }
+
+        #[test]
+        fn repaint_with_a_blank_line_clears_the_row() {
+            // Regression: a blank line writes no cells, so on a
+            // persistent buffer it left the previous row's content
+            // behind untouched.
+            let mut buffer = buffer_10x3();
+            Paragraph::new("a\nb").render(Rect::new(0, 0, 10, 3), &mut buffer);
+            Paragraph::new("a\n").render(Rect::new(0, 0, 10, 3), &mut buffer);
+            let rendered = buffer.to_string();
+            let rows: Vec<&str> = rendered.lines().collect();
+            assert_eq!(rows, vec!["a         ", "          ", "          "]);
         }
 
         #[test]

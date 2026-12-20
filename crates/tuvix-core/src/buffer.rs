@@ -239,8 +239,29 @@ impl Cell {
         self
     }
 
-    /// Layers `style` on top of the current cell style.
+    /// Replaces the cell style outright.
+    ///
+    /// Writing text fully specifies its cells: a later repaint with a
+    /// plainer style must clear what the earlier paint set (a running
+    /// pill is bold, the same pill completed is not). Patching here
+    /// would let styles accumulate across frames on a persistent
+    /// buffer — bold and foreground colours leaking into cells the new
+    /// paint leaves plain. Use [`Self::patch_style`] to layer a style
+    /// over the existing one (region highlights).
     pub fn set_style(&mut self, style: Style) -> &mut Self {
+        self.style = style;
+        self
+    }
+
+    /// Layers `style` on top of the current cell style.
+    ///
+    /// Unlike [`Self::set_style`], fields the new style leaves
+    /// unspecified keep their current value (a missing foreground keeps
+    /// the old one, a missing modifier keeps the old modifiers). This
+    /// is the primitive for region overlays such as selection
+    /// highlights, which add a background without touching the text
+    /// already painted underneath.
+    pub fn patch_style(&mut self, style: Style) -> &mut Self {
         self.style = self.style.patch(style);
         self
     }
@@ -761,7 +782,7 @@ impl Buffer {
         for y in area.y..area.bottom() {
             for x in area.x..area.right() {
                 if let Some(cell) = self.get_mut(x, y) {
-                    cell.set_style(style);
+                    cell.patch_style(style);
                 }
             }
         }
@@ -1161,6 +1182,32 @@ mod tests {
         }
 
         #[test]
+        fn set_style_replaces_instead_of_layering() {
+            // Regression: on a persistent buffer the same cell is
+            // repainted every frame. A plainer style must clear what
+            // the earlier paint set — otherwise bold / colours leak
+            // across frames (activity-rail pills staying bold after
+            // their step completed).
+            let mut cell = Cell::empty();
+            cell.set_style(
+                Style::new()
+                    .fg(Color::Red)
+                    .add_modifier(Modifier::BOLD),
+            );
+            cell.set_style(Style::new());
+            assert_eq!(cell.style, Style::new());
+        }
+
+        #[test]
+        fn patch_style_layers_over_existing() {
+            let mut cell = Cell::empty();
+            cell.set_style(Style::new().fg(Color::Red));
+            cell.patch_style(Style::new().add_modifier(Modifier::BOLD));
+            assert_eq!(cell.style.fg, Some(Color::Red));
+            assert!(cell.style.add_modifier.contains(Modifier::BOLD));
+        }
+
+        #[test]
         fn reset_clears_everything() {
             let mut cell = Cell::empty();
             cell.set_symbol("汉");
@@ -1273,6 +1320,23 @@ mod tests {
             assert_eq!((x, y), (4, 1));
             assert_eq!(buffer.get(2, 1).unwrap().symbol, "h");
             assert_eq!(buffer.get(3, 1).unwrap().style.fg, Some(Color::Red));
+        }
+
+        #[test]
+        fn rewriting_with_a_plainer_style_clears_the_old_one() {
+            // Regression: repainting the same cells with a plainer
+            // style must not keep the old bold / colours. On a
+            // persistent buffer the painter rewrites the same cells
+            // every frame; layering here made completed rail pills
+            // stay bold and left stale foregrounds behind.
+            let mut buffer = buffer_10x3();
+            let bold_red = Style::new()
+                .fg(Color::Red)
+                .add_modifier(Modifier::BOLD);
+            buffer.set_string(0, 0, "ab", bold_red);
+            buffer.set_string(0, 0, "ab", Style::new());
+            assert_eq!(buffer.get(0, 0).unwrap().style, Style::new());
+            assert_eq!(buffer.get(1, 0).unwrap().style, Style::new());
         }
 
         #[test]
