@@ -31,6 +31,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - M16 the layer module decisions, benchmark scorecard and readme
 - M15 architecture decisions, benchmark scorecard and readme
 ### Fixed
+- Stack-pin the `block_on` futures in the async-events surfaces (`async_events` example, the runtime integration gate) — clippy 1.101 denies `unnecessary_box_pin` under `-D warnings`, turning both red on the pinned `stable` toolchain; `std::pin::pin!` (stable since 1.68) replaces the heap pin and the park/wake teaching keeps its shape
+- Move the `too_many_lines` exception off the workspace lint table and onto `DiffRuns::next` as an `#[expect]` with its rationale — the `f4100f9` row-equality fast path grew the walk to 103 lines, so a command-line `-W clippy::pedantic` re-raise fired the blanket allow; the function stays whole and the exception now provably names it
+- Split the M3 canvas benches into their own `bench_widgets_canvas` criterion group (the file's one-function-per-family shape) and scrub the memgate allocator tests (`PoisonError::into_inner` method references, the `SIZE` const moved above the statements) — the last pedantic violations the blanket allow was hiding, keeping `cargo clippy --workspace --all-targets --all-features -- -D warnings -W clippy::pedantic` exit 0
 - Repair the counting allocator's shrinking `realloc` accounting — a shrink credited the released bytes back as live ones (`unsigned_abs` fetch_add), inflating the B13 live-bytes measurement on any shrinking realloc
 - Point the workspace `repository` field and the git-cliff compare links at the real repository (`elcoosp/tuvix`)
 - Repair `Buffer`'s `Display` row wrapping for buffers larger than 65,535 cells (the flat index truncated to `u16` and mis-rowed giant buffers)
