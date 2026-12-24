@@ -365,6 +365,12 @@ pub struct DiffRuns<'a> {
 
 impl<'a> Iterator for DiffRuns<'a> {
     type Item = DiffRun<'a>;
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the run-batched diff is one walk with four soundness \
+                  rules: splitting it into helpers would hide the \
+                  invariants the wide-character tests pin"
+    )]
     fn next(&mut self) -> Option<Self::Item> {
         if self.previous.area != self.next.area {
             return None;
