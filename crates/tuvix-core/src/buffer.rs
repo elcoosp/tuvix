@@ -1195,11 +1195,7 @@ mod tests {
             // across frames (activity-rail pills staying bold after
             // their step completed).
             let mut cell = Cell::empty();
-            cell.set_style(
-                Style::new()
-                    .fg(Color::Red)
-                    .add_modifier(Modifier::BOLD),
-            );
+            cell.set_style(Style::new().fg(Color::Red).add_modifier(Modifier::BOLD));
             cell.set_style(Style::new());
             assert_eq!(cell.style, Style::new());
         }
@@ -1336,9 +1332,7 @@ mod tests {
             // every frame; layering here made completed rail pills
             // stay bold and left stale foregrounds behind.
             let mut buffer = buffer_10x3();
-            let bold_red = Style::new()
-                .fg(Color::Red)
-                .add_modifier(Modifier::BOLD);
+            let bold_red = Style::new().fg(Color::Red).add_modifier(Modifier::BOLD);
             buffer.set_string(0, 0, "ab", bold_red);
             buffer.set_string(0, 0, "ab", Style::new());
             assert_eq!(buffer.get(0, 0).unwrap().style, Style::new());
