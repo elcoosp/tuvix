@@ -93,7 +93,7 @@ pub fn allocated_bytes() -> usize {
 #[cfg(test)]
 mod tests {
     use super::CountingAlloc;
-    use std::sync::Mutex;
+    use std::sync::{Mutex, PoisonError};
 
     /// The counting allocator works as a global allocator.
     ///
@@ -121,8 +121,8 @@ mod tests {
 
     #[test]
     fn allocations_are_counted_and_released() {
-        let _guard = SERIAL.lock().unwrap_or_else(|p| p.into_inner());
         const SIZE: usize = 4096;
+        let _guard = SERIAL.lock().unwrap_or_else(PoisonError::into_inner);
 
         let before = super::allocated_bytes();
         let owned = vec![7_u8; SIZE];
@@ -155,7 +155,7 @@ mod tests {
     /// exactly the bug this test pins).
     #[test]
     fn shrinking_reallocs_release_their_bytes() {
-        let _guard = SERIAL.lock().unwrap_or_else(|p| p.into_inner());
+        let _guard = SERIAL.lock().unwrap_or_else(PoisonError::into_inner);
 
         let before = super::allocated_bytes();
         let mut owned = vec![0_u8; 1_048_576];
