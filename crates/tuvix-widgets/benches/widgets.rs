@@ -129,6 +129,31 @@ fn bench_widgets_data(c: &mut Criterion) {
         });
     });
 
+    group.bench_function("scrollbar_200x60", |b| {
+        let scrollbar = Scrollbar::new(ScrollbarOrientation::VerticalRight);
+        let mut state = ScrollbarState::new(1_000)
+            .position(500)
+            .viewport_content_length(60)
+            .to_owned();
+        b.iter(|| {
+            let mut buffer = Buffer::empty(area);
+            RenderWidget::render(
+                black_box(scrollbar.clone()),
+                black_box(Rect::new(WIDTH - 1, 0, 1, HEIGHT)),
+                &mut buffer,
+                &mut state,
+            );
+        });
+    });
+
+    group.finish();
+}
+
+fn bench_widgets_canvas(c: &mut Criterion) {
+    let mut group = c.benchmark_group("widgets");
+    group.throughput(Throughput::Elements(u64::from(WIDTH) * u64::from(HEIGHT)));
+    let area = Rect::new(0, 0, WIDTH, HEIGHT);
+
     group.bench_function("canvas_braille_full_200x60", |b| {
         let canvas = tuvix_widgets::canvas::Canvas::new()
             .x_bounds([0.0, 1.0])
@@ -176,23 +201,6 @@ fn bench_widgets_data(c: &mut Criterion) {
         b.iter(|| {
             let mut buffer = Buffer::empty(area);
             Widget::render(black_box(canvas.clone()), black_box(area), &mut buffer);
-        });
-    });
-
-    group.bench_function("scrollbar_200x60", |b| {
-        let scrollbar = Scrollbar::new(ScrollbarOrientation::VerticalRight);
-        let mut state = ScrollbarState::new(1_000)
-            .position(500)
-            .viewport_content_length(60)
-            .to_owned();
-        b.iter(|| {
-            let mut buffer = Buffer::empty(area);
-            RenderWidget::render(
-                black_box(scrollbar.clone()),
-                black_box(Rect::new(WIDTH - 1, 0, 1, HEIGHT)),
-                &mut buffer,
-                &mut state,
-            );
         });
     });
 
@@ -646,6 +654,7 @@ criterion_group!(
     bench_widgets_bars,
     bench_widgets_lists,
     bench_widgets_data,
+    bench_widgets_canvas,
     bench_widgets_m6,
     bench_widgets_m7,
     bench_widgets_m9,
